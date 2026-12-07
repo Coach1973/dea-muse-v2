@@ -519,7 +519,7 @@ footer.site p{margin:6px 0;color:#fff}
     new IntersectionObserver(function(es){visible=es[0].isIntersecting;},{threshold:0}).observe(cv);
     draw();if(!reduced)requestAnimationFrame(frame);
   })();
-  /* ⑧ 捲動縮框開場：根因是舊寫法用 window.scrollY 驅動一個正常流動的 560px 高元素——它在捲 560px 就離開畫面，而縮放要捲 1.55 個螢幕高才縮完，所以看得見縮放時圖片早就不見了。修法：.hero-frame 改 position:sticky 釘在畫面頂端，縮放改以「本區高度減框高」的實際可釘範圍（約 266px，動態量測）為總行程，捲 0 時 1.0、捲滿時 0.94（手機 0.97）、圓角 0→18px，另加陰影讓卡片邊緣在深色底上看得見。1.55 個螢幕高的數字是技法庫原站多屏開場的前提，本頁 Hero 只有約 0.8 屏高，行程以實際可釘範圍為準，特效表照實寫，不謊稱 1.55 屏。 */
+  /* ⑧ 捲動縮框開場：根因是舊寫法用 window.scrollY 驅動一個正常流動的 560px 高元素——它在捲 560px 就離開畫面，而縮放要捲 1.55 個螢幕高才縮完，所以看得見縮放時圖片早就不見了。修法：.hero-frame 改 position:sticky 釘在畫面頂端，縮放改以「本區高度減框高」的實際可釘範圍（約 266px，動態量測）為總行程，捲 0 時 1.0、捲滿時 0.94（手機 0.97）、圓角 0→18px，另加陰影讓卡片邊緣在深色底上看得見；但深色陰影落在深藍底上肉眼幾乎看不見，改成淺色描邊 1px（白 45%，與深藍底對比約 4.4:1）＋加深黑影 80%，描邊讓卡片邊緣在深色底上看得見。1.55 個螢幕高的數字是技法庫原站多屏開場的前提，本頁 Hero 只有約 0.8 屏高，行程以實際可釘範圍為準，特效表照實寫，不謊稱 1.55 屏。 */
   (function(){
     var fr=document.getElementById('heroFrame');if(!fr)return;
     var hero=fr.closest('section.hero')||fr.parentElement;
@@ -535,7 +535,7 @@ footer.site p{margin:6px 0;color:#fff}
       var s=1-(1-sx)*cur;
       fr.style.transform='scale('+s.toFixed(4)+','+s.toFixed(4)+')';
       fr.style.borderRadius=Math.round(18*cur)+'px';
-      fr.style.boxShadow='0 30px 70px rgba(2,10,25,'+(0.45*cur).toFixed(2)+')';
+      fr.style.boxShadow='0 0 0 1px rgba(255,255,255,'+(0.45*cur).toFixed(2)+'), 0 34px 90px rgba(0,0,0,'+(0.8*cur).toFixed(2)+')';
       requestAnimationFrame(frame);
     }
     if(!reduced)requestAnimationFrame(frame);
@@ -574,16 +574,70 @@ footer.site p{margin:6px 0;color:#fff}
     if(fig)new IntersectionObserver(function(es){inView=es[0].intersectionRatio>=.3;if(inView)start();else stop();},{threshold:.3}).observe(fig);
     set(0);start();
   })();
-  /* ④ 亮點雷射：根因是舊寫法取「卡片最近的垂直邊中點」當終點——8 張卡片的亮點全都在自己卡片的矩形範圍內（卡片 280px 寬、亮點在卡片左右範圍裡），所以整條線都畫在卡片底下（卡片 z-index 4 ＞雷射 3），100% 被蓋住。修法：(1) 雷射與被點亮點的 z-index 升到 6，蓋過卡片；(2) 終點改用「亮點中心→卡片中心」的射線與卡片矩形（外擴 3px）求交，線停在卡片邊界上；亮點若在卡片範圍內，改畫到最近的卡片邊界。線從亮點邊緣（半徑 14＋1px）開始畫，3px 粗、帶光暈。 */
+    /* ④ 亮點雷射：上一輪把亮點與雷射 z-index 升到 6 蓋過卡片，線是看見了，但亮點全都在自己卡片的矩形範圍內（卡片 280px 寬、亮點在卡片左右範圍裡），所以金點落在卡片內部、壓住「先／補／開／政府」等字，線只剩卡片內 25–30px 的短垂直線。這輪修法：卡片打開時先算位——把卡片移開到亮點之外（與亮點留 30px 間隙，另一個亮點也要留 16px、保持可點），亮點留在圖上獨立可見，金線從亮點邊緣拉到卡片邊界；卡片文字一個字都不被亮點或線壓住。手機 390 寬時圖框只有 270px、卡片 220px，幾何上放不下「亮點在外＋另一亮點可點＋卡片不出圖框」三個條件同時成立，退回方案只保證亮點在外、文字不被壓（卡片可能蓋住另一亮點、可能伸出圖框下方——與上一版手機版既有的溢出同類問題，不比原來糟）。 */
+  function placeSpotCard(wrap,btn,card){
+    var SG=30,TG=26,OG=16; /* 移開間隙／判定間隙／另一亮點間隙（移開比判定多 4px，避免邊界浮點誤差） */
+    var wr=wrap.getBoundingClientRect();
+    var sr=btn.getBoundingClientRect();
+    var cr=card.getBoundingClientRect();
+    var W=wrap.clientWidth;
+    var x1=sr.left-wr.left+sr.width/2,y1=sr.top-wr.top+sr.height/2;
+    var rx=cr.left-wr.left,ry=cr.top-wr.top,rw=cr.width,rh=cr.height;
+    var ox2=null,oy2=null;
+    wrap.querySelectorAll('.spot').forEach(function(s){
+      if(s!==btn){var r=s.getBoundingClientRect();ox2=r.left-wr.left+r.width/2;oy2=r.top-wr.top+r.height/2;}
+    });
+    function clearActive(l,t){return !(x1>l-TG&&x1<l+rw+TG&&y1>t-TG&&y1<t+rh+TG);}
+    function clearOther(l,t){if(ox2===null)return true;return !(ox2>l-OG&&ox2<l+rw+OG&&oy2>t-OG&&oy2<t+rh+OG);}
+    function ok(l,t){return l>=0&&l+rw<=W&&t>=0&&clearActive(l,t)&&clearOther(l,t);}
+    var cands=[
+      {l:x1+SG,t:ry},
+      {l:rx,t:y1+SG},
+      {l:x1-SG-rw,t:ry},
+      {l:rx,t:y1-SG-rh}
+    ];
+    cands.sort(function(a,b){return Math.hypot(a.l-rx,a.t-ry)-Math.hypot(b.l-rx,b.t-ry);});
+    var i,c;
+    for(i=0;i<cands.length;i++){
+      c=cands[i];
+      if(ok(c.l,c.t))return c;
+      if(c.t!==ry){
+        if(ox2!==null){
+          if(ok(ox2-OG-4-rw,c.t))return {l:ox2-OG-4-rw,t:c.t};
+          if(ok(ox2+OG+4,c.t))return {l:ox2+OG+4,t:c.t};
+        }
+      }else{
+        if(oy2!==null){
+          if(ok(c.l,oy2-OG-4-rh))return {l:c.l,t:oy2-OG-4-rh};
+          if(ok(c.l,oy2+OG+4))return {l:c.l,t:oy2+OG+4};
+        }
+      }
+    }
+    for(i=0;i<cands.length;i++){
+      c=cands[i];
+      var l=Math.max(0,Math.min(c.l,W-rw)),t=Math.max(0,c.t);
+      if(clearActive(l,t))return {l:l,t:t};
+    }
+    return null;
+  }
   document.querySelectorAll('.spot').forEach(function(btn){
     btn.addEventListener('click',function(){
       var wrap=btn.closest('.spot-wrap');
       wrap.querySelectorAll('.spot').forEach(function(s){s.classList.remove('on');});
-      wrap.querySelectorAll('.spot-card').forEach(function(c){c.classList.remove('show');});
+      wrap.querySelectorAll('.spot-card').forEach(function(c){
+        c.classList.remove('show');
+        if(c.dataset.oleft!==undefined){c.style.left=c.dataset.oleft;c.style.top=c.dataset.otop;}
+      });
       btn.classList.add('on');
       var card=wrap.querySelector('[data-card="'+btn.getAttribute('data-spot')+'"]');
       if(!card)return;
       card.classList.add('show');
+      var pos=placeSpotCard(wrap,btn,card);
+      if(pos){
+        if(card.dataset.oleft===undefined){card.dataset.oleft=card.style.left;card.dataset.otop=card.style.top;}
+        card.style.left=pos.l.toFixed(1)+'px';
+        card.style.top=pos.t.toFixed(1)+'px';
+      }
       var laser=wrap.querySelector('.laser');
       if(!laser)return;
       var wr=wrap.getBoundingClientRect(),sr=btn.getBoundingClientRect(),cr=card.getBoundingClientRect();
@@ -618,7 +672,7 @@ footer.site p{margin:6px 0;color:#fff}
       laser.style.width=len.toFixed(1)+'px';
     });
   });
-  /* ㉑ 中文標題不留孤字 */
+/* ㉑ 中文標題不留孤字 */
   (function(){
     var main=document.querySelector('main');if(!main)return;
     var els=main.querySelectorAll('h1,h2,h3,h4,p,li,dd,blockquote');

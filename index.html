@@ -48,9 +48,9 @@ nav.main .drop-menu{display:none;position:absolute;left:0;top:100%;background:#f
 nav.main .drop:hover .drop-menu,nav.main .drop:focus-within .drop-menu{display:block}
 nav.main .drop-menu a{display:block}
 nav.main .drop.drop-off .drop-menu{display:none!important}
-/* hero + ⑧縮框開場 + ⑳頁首細線動畫 */
-.hero{position:relative;background:#0a1f3a;color:#fff;padding:0 0 88px;overflow:hidden}
-.hero-frame{position:relative;overflow:hidden;will-change:transform,border-radius;transform-origin:top center}
+/* hero + ⑧縮框開場 + ⑳頁首細線動畫（.hero 用 overflow:clip：照樣裁切畫面，但不產生捲動容器，⑧ 的 sticky 才釘得住；overflow:hidden 會讓 sticky 失效） */
+.hero{position:relative;background:#0a1f3a;color:#fff;padding:0 0 88px;overflow:clip}
+.hero-frame{position:sticky;top:0;z-index:1;overflow:hidden;will-change:transform,border-radius;transform-origin:top center}
 .hero-frame img.hero-img{width:100%;height:560px;object-fit:cover;display:block}
 .hero-frame::after{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(180deg,rgba(6,25,52,.55) 0%,rgba(6,25,52,.35) 45%,rgba(6,25,52,.78) 100%)}
 .hero-cv{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none}
@@ -97,7 +97,8 @@ nav.main .drop.drop-off .drop-menu{display:none!important}
 /* ④亮點雷射 */
 .spot-wrap{position:relative}
 .spot{position:absolute;width:28px;height:28px;border-radius:50%;background:var(--gold);border:3px solid #fff;box-shadow:0 0 0 4px rgba(201,162,39,.4);cursor:pointer;transform:translate(-50%,-50%);z-index:3}
-.laser{position:absolute;height:2px;background:linear-gradient(90deg,#c9a227,#ffe98a);box-shadow:0 0 10px rgba(201,162,39,.95),0 0 3px #fff;transform-origin:0 50%;z-index:3;width:0;pointer-events:none;border-radius:2px;transition:width .3s ease}
+.spot.on{z-index:6}
+.laser{position:absolute;height:3px;background:linear-gradient(90deg,#c9a227,#ffe98a);box-shadow:0 0 12px rgba(201,162,39,.95),0 0 4px #fff;transform-origin:0 50%;z-index:6;width:0;pointer-events:none;border-radius:2px;transition:width .3s ease}
 .spot-card{position:absolute;z-index:4;background:rgba(255,255,255,.92);backdrop-filter:blur(6px);border:1px solid #dbe6f2;border-radius:12px;padding:12px 16px;font-size:20px;color:var(--ink);max-width:280px;box-shadow:0 8px 24px rgba(0,0,0,.18);display:none}
 .spot-card.show{display:block}
 /* ㉘會動的小圖示 */
@@ -503,7 +504,7 @@ footer.site p{margin:6px 0;color:#fff}
     var cv=document.getElementById('netCanvas');if(!cv)return;
     var ctx=cv.getContext('2d'),pts=[],sd=12345,visible=true,tm=0;
     function rnd(){sd=(sd*9301+49297)%233280;return sd/233280;}
-    function size(){var r=cv.parentElement.getBoundingClientRect();var dpr=Math.min(window.devicePixelRatio||1,2);cv.width=Math.max(1,r.width*dpr);cv.height=Math.max(1,r.height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);var w=cv.clientWidth||1200,h=cv.clientHeight||560;pts.forEach(function(p){p.x=Math.min(p.x,w);p.y=Math.min(p.y,h);});}
+    function size(){var dpr=Math.min(window.devicePixelRatio||1,2);var w=cv.clientWidth||1200,h=cv.clientHeight||560;cv.width=Math.max(1,w*dpr);cv.height=Math.max(1,h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);pts.forEach(function(p){p.x=Math.min(p.x,w);p.y=Math.min(p.y,h);});}
     size();window.addEventListener('resize',size);
     function init(){var w=cv.clientWidth||1200,h=cv.clientHeight||560;pts=[];for(var i=0;i<46;i++){pts.push({x:rnd()*w,y:rnd()*h,dx:(rnd()-.5)*.9,dy:(rnd()-.5)*.9,r:1.8+rnd()*1.7,ph:rnd()*6.28});}}
     init();
@@ -518,20 +519,23 @@ footer.site p{margin:6px 0;color:#fff}
     new IntersectionObserver(function(es){visible=es[0].isIntersecting;},{threshold:0}).observe(cv);
     draw();if(!reduced)requestAnimationFrame(frame);
   })();
-  /* ⑧ 捲動縮框開場 */
+  /* ⑧ 捲動縮框開場：根因是舊寫法用 window.scrollY 驅動一個正常流動的 560px 高元素——它在捲 560px 就離開畫面，而縮放要捲 1.55 個螢幕高才縮完，所以看得見縮放時圖片早就不見了。修法：.hero-frame 改 position:sticky 釘在畫面頂端，縮放改以「本區高度減框高」的實際可釘範圍（約 266px，動態量測）為總行程，捲 0 時 1.0、捲滿時 0.94（手機 0.97）、圓角 0→18px，另加陰影讓卡片邊緣在深色底上看得見。1.55 個螢幕高的數字是技法庫原站多屏開場的前提，本頁 Hero 只有約 0.8 屏高，行程以實際可釘範圍為準，特效表照實寫，不謊稱 1.55 屏。 */
   (function(){
     var fr=document.getElementById('heroFrame');if(!fr)return;
+    var hero=fr.closest('section.hero')||fr.parentElement;
     var skip=document.getElementById('skipOpen'),cur=0,skipped=false;
-    if(skip)skip.addEventListener('click',function(){skipped=true;fr.style.transform='';fr.style.borderRadius='';goTo('about');});
+    if(skip)skip.addEventListener('click',function(){skipped=true;fr.style.transform='';fr.style.borderRadius='';fr.style.boxShadow='';goTo('about');});
+    function range(){var r=hero.offsetHeight-fr.offsetHeight;return r>120?r:120;}
     function frame(){
       if(skipped||reduced)return;
-      var total=window.innerHeight*1.55;
+      var total=range();
       var target=Math.min(Math.max(window.scrollY/total,0),1);
       cur+=(target-cur)*.18;
       var sx=window.innerWidth>=900?0.94:0.97;
       var s=1-(1-sx)*cur;
       fr.style.transform='scale('+s.toFixed(4)+','+s.toFixed(4)+')';
       fr.style.borderRadius=Math.round(18*cur)+'px';
+      fr.style.boxShadow='0 30px 70px rgba(2,10,25,'+(0.45*cur).toFixed(2)+')';
       requestAnimationFrame(frame);
     }
     if(!reduced)requestAnimationFrame(frame);
@@ -570,7 +574,7 @@ footer.site p{margin:6px 0;color:#fff}
     if(fig)new IntersectionObserver(function(es){inView=es[0].intersectionRatio>=.3;if(inView)start();else stop();},{threshold:.3}).observe(fig);
     set(0);start();
   })();
-  /* ④ 亮點雷射：點亮點先畫一條 2px 金線連到說明卡，再展開毛玻璃卡 */
+  /* ④ 亮點雷射：根因是舊寫法取「卡片最近的垂直邊中點」當終點——8 張卡片的亮點全都在自己卡片的矩形範圍內（卡片 280px 寬、亮點在卡片左右範圍裡），所以整條線都畫在卡片底下（卡片 z-index 4 ＞雷射 3），100% 被蓋住。修法：(1) 雷射與被點亮點的 z-index 升到 6，蓋過卡片；(2) 終點改用「亮點中心→卡片中心」的射線與卡片矩形（外擴 3px）求交，線停在卡片邊界上；亮點若在卡片範圍內，改畫到最近的卡片邊界。線從亮點邊緣（半徑 14＋1px）開始畫，3px 粗、帶光暈。 */
   document.querySelectorAll('.spot').forEach(function(btn){
     btn.addEventListener('click',function(){
       var wrap=btn.closest('.spot-wrap');
@@ -584,14 +588,34 @@ footer.site p{margin:6px 0;color:#fff}
       if(!laser)return;
       var wr=wrap.getBoundingClientRect(),sr=btn.getBoundingClientRect(),cr=card.getBoundingClientRect();
       var x1=sr.left-wr.left+sr.width/2,y1=sr.top-wr.top+sr.height/2;
-      var cx=cr.left-wr.left,cy=cr.top-wr.top,cw=cr.width,ch=cr.height;
-      var tx=(cx+cw/2<x1)?cx+cw:cx,ty=cy+ch/2;
-      var dx=tx-x1,dy=ty-y1,len=Math.hypot(dx,dy),ang=Math.atan2(dy,dx)*180/Math.PI;
-      laser.style.left=x1+'px';laser.style.top=y1+'px';
+      var rx=cr.left-wr.left-3,ry=cr.top-wr.top-3,rw=cr.width+6,rh=cr.height+6;
+      var ccx=rx+rw/2,ccy=ry+rh/2;
+      var dx=ccx-x1,dy=ccy-y1,dlen=Math.hypot(dx,dy)||1,ux=dx/dlen,uy=dy/dlen;
+      var ex,ey,inside=(x1>rx&&x1<rx+rw&&y1>ry&&y1<ry+rh);
+      if(inside){
+        var dl=x1-rx,dr=rx+rw-x1,dt=y1-ry,db=ry+rh-y1,m=Math.min(dl,dr,dt,db);
+        if(m===dl){ex=rx;ey=y1;}else if(m===dr){ex=rx+rw;ey=y1;}
+        else if(m===dt){ex=x1;ey=ry;}else{ex=x1;ey=ry+rh;}
+      }else{
+        var tmin=0,tmax=Infinity,t1,t2,tt;
+        if(Math.abs(ux)<1e-9){if(x1<rx||x1>rx+rw)return;}
+        else{t1=(rx-x1)/ux;t2=(rx+rw-x1)/ux;if(t1>t2){tt=t1;t1=t2;t2=tt;}tmin=Math.max(tmin,t1);tmax=Math.min(tmax,t2);}
+        if(Math.abs(uy)<1e-9){if(y1<ry||y1>ry+rh)return;}
+        else{t1=(ry-y1)/uy;t2=(ry+rh-y1)/uy;if(t1>t2){tt=t1;t1=t2;t2=tt;}tmin=Math.max(tmin,t1);tmax=Math.min(tmax,t2);}
+        if(tmax<tmin||tmin<0)return;
+        ex=x1+ux*tmin;ey=y1+uy*tmin;
+      }
+      var exd=ex-x1,eyd=ey-y1,elen=Math.hypot(exd,eyd);
+      if(elen<10)return;
+      var sx0=x1+exd/elen*15,sy0=y1+eyd/elen*15;
+      var len=Math.hypot(ex-sx0,ey-sy0);
+      if(len<10)return;
+      var ang=Math.atan2(ey-sy0,ex-sx0)*180/Math.PI;
+      laser.style.left=sx0+'px';laser.style.top=sy0+'px';
       laser.style.transform='rotate('+ang.toFixed(1)+'deg)';
       laser.style.width='0px';
       void laser.offsetWidth;
-      laser.style.width=Math.max(len-14,0)+'px';
+      laser.style.width=len.toFixed(1)+'px';
     });
   });
   /* ㉑ 中文標題不留孤字 */
